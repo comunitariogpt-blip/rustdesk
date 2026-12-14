@@ -129,6 +129,23 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
+      # A imagem Windows do GitHub de 07/12/2026 veio sem o unzip (saiu do Git
+      # for Windows 2.56.1.windows.2): https://github.com/actions/runner-images/issues/15504
+      # O flutter-action usa o unzip para extrair o Flutter e, sem ele, termina
+      # "com sucesso" sem instalar nada. Com o unzip de volta na imagem, este
+      # passo nao faz nada.
+      - name: Install unzip
+        shell: bash
+        run: |
+          if ! command -v unzip > /dev/null; then
+            for i in 1 2 3; do
+              choco install unzip -y --no-progress && break
+              sleep 10
+            done
+          fi
+          command -v unzip
+          unzip -v > /dev/null
+
       - name: Install flutter
         uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225  # v2.12.0; https://github.com/subosito/flutter-action/issues/277
         with:
@@ -372,6 +389,21 @@ jobs:
           REQUIRE_LOGIN: ${{ vars.REQUIRE_LOGIN || secrets.REQUIRE_LOGIN }}
           BUILD_VARIANT: ${{ matrix.variant }}
         run: python3 ./apply-custom.py || python ./apply-custom.py
+
+      # Mesmo problema do job Windows x64: a imagem de 07/12/2026 veio sem o
+      # unzip, usado no "Build rustdesk" para extrair o usbmmidd_v2.zip.
+      # https://github.com/actions/runner-images/issues/15504
+      - name: Install unzip
+        shell: bash
+        run: |
+          if ! command -v unzip > /dev/null; then
+            for i in 1 2 3; do
+              choco install unzip -y --no-progress && break
+              sleep 10
+            done
+          fi
+          command -v unzip
+          unzip -v > /dev/null
 
       - name: Install LLVM and Clang
         uses: rustdesk-org/install-llvm-action-32bit@6aa7d9ad3df84dff01cd4596dd0fc880a7f47fce # no release tag; commit 2026-05-26
