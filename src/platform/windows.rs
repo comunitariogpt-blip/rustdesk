@@ -1958,6 +1958,32 @@ pub fn is_installed() -> bool {
     std::fs::metadata(exe).is_ok()
 }
 
+/// Registra `<app>://` (os links "Conectar" do painel) para o usuario atual.
+///
+/// O instalador ja faz isso em HKCR (`get_after_install`), mas o operador e
+/// portable e nunca instala. HKCU dispensa administrador e vence o HKCR: por
+/// isso o operador se registra mesmo que o "cliente" da mesma marca, que tem o
+/// mesmo esquema e so recebe conexao, esteja instalado na maquina.
+pub fn register_uri_scheme_for_current_user() {
+    if config::is_incoming_only() || (is_installed() && !config::is_outgoing_only()) {
+        return;
+    }
+    if let Err(e) = try_register_uri_scheme_for_current_user() {
+        log::error!("Failed to register the uri scheme: {}", e);
+    }
+}
+
+fn try_register_uri_scheme_for_current_user() -> io::Result<()> {
+    let exe = std::env::current_exe()?;
+    let scheme = crate::get_app_name().to_lowercase();
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let (key, _) = hkcu.create_subkey(format!("Software\\Classes\\{scheme}"))?;
+    key.set_value("", &format!("URL:{scheme}"))?;
+    key.set_value("URL Protocol", &"")?;
+    let (command, _) = key.create_subkey("shell\\open\\command")?;
+    command.set_value("", &format!("\"{}\" \"%1\"", exe.display()))
+}
+
 pub fn get_reg(name: &str) -> String {
     let (subkey, _, _, _) = get_install_info();
     get_reg_of(&subkey, name)

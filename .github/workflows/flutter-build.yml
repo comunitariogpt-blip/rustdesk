@@ -9,6 +9,11 @@ on:
       upload-tag:
         type: string
         default: "nightly"
+      # Arquivo lido pelo apply-custom.py: custom.env (Empsis) ou
+      # custom.onspace.env (Onspace).
+      custom-env:
+        type: string
+        default: "custom.env"
 
 # NOTE: F-Droid builder script 'flutter/build_fdroid.sh' reads environment
 # variables from this workflow!
@@ -30,6 +35,7 @@ env:
   # for arm64 linux because official Dart SDK does not work
   FLUTTER_ELINUX_VERSION: "3.16.9"
   TAG_NAME: "${{ inputs.upload-tag }}"
+  CUSTOM_ENV: "${{ inputs.custom-env }}"
   VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
   # vcpkg version: 2025.08.27
   # If we change the `VCPKG COMMIT_ID`, please remember:

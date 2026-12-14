@@ -2219,6 +2219,27 @@ setEnvTerminalAdmin() {
   bind.mainSetEnv(key: 'IS_TERMINAL_ADMIN', value: 'Y');
 }
 
+Future<bool>? _uriLinkLogin;
+
+/// Abre a sessao pedida por um link (<app>://...). O link chama o
+/// rustDeskWinManager direto, sem passar por [connect], entao a exigencia de
+/// login tem que ser conferida aqui tambem.
+void _connectFromUriLink(VoidCallback open) {
+  Future.delayed(Duration.zero, () async {
+    if (isLoginRequiredByPolicy() && !gFFI.userModel.isLogin) {
+      // Aberto por link, o app nasce com a janela principal escondida, e e
+      // nela que o dialogo de login aparece.
+      await windowOnTop(null);
+      // Varios cliques antes do login compartilham o mesmo dialogo.
+      _uriLinkLogin ??= ensureOperatorLoggedIn().whenComplete(() {
+        _uriLinkLogin = null;
+      });
+      if (await _uriLinkLogin != true) return;
+    }
+    open();
+  });
+}
+
 // uri link handler
 bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
   List<String>? args;
@@ -2310,7 +2331,7 @@ bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
   if (type != null && id != null) {
     switch (type) {
       case UriLinkType.remoteDesktop:
-        Future.delayed(Duration.zero, () {
+        _connectFromUriLink(() {
           rustDeskWinManager.newRemoteDesktop(id!,
               password: password,
               switchUuid: switchUuid,
@@ -2318,31 +2339,31 @@ bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
         });
         break;
       case UriLinkType.fileTransfer:
-        Future.delayed(Duration.zero, () {
+        _connectFromUriLink(() {
           rustDeskWinManager.newFileTransfer(id!,
               password: password, forceRelay: forceRelay);
         });
         break;
       case UriLinkType.viewCamera:
-        Future.delayed(Duration.zero, () {
+        _connectFromUriLink(() {
           rustDeskWinManager.newViewCamera(id!,
               password: password, forceRelay: forceRelay);
         });
         break;
       case UriLinkType.portForward:
-        Future.delayed(Duration.zero, () {
+        _connectFromUriLink(() {
           rustDeskWinManager.newPortForward(id!, false,
               password: password, forceRelay: forceRelay);
         });
         break;
       case UriLinkType.rdp:
-        Future.delayed(Duration.zero, () {
+        _connectFromUriLink(() {
           rustDeskWinManager.newPortForward(id!, true,
               password: password, forceRelay: forceRelay);
         });
         break;
       case UriLinkType.terminal:
-        Future.delayed(Duration.zero, () {
+        _connectFromUriLink(() {
           rustDeskWinManager.newTerminal(id!,
               password: password, forceRelay: forceRelay);
         });

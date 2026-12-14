@@ -187,6 +187,7 @@ pub fn core_main() -> Option<Vec<String>> {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     init_plugins(&args);
     if args.is_empty() || crate::common::is_empty_uni_link(&args[0]) {
+        crate::common::migrate_peers_view_style_once();
         #[cfg(target_os = "macos")]
         {
             crate::platform::macos::try_remove_temp_update_dir(None);
@@ -195,6 +196,7 @@ pub fn core_main() -> Option<Vec<String>> {
         #[cfg(windows)]
         {
             crate::platform::try_remove_temp_update_files();
+            crate::platform::register_uri_scheme_for_current_user();
             hbb_common::config::PeerConfig::preload_peers();
         }
         std::thread::spawn(move || crate::start_server(false, no_server));

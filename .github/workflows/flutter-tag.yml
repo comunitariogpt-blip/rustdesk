@@ -10,6 +10,13 @@ on:
         type: string
         required: false
         default: "manual-build"
+      config:
+        description: "Configuracao do servidor: custom.env (Empsis) ou custom.onspace.env (Onspace)"
+        type: choice
+        options:
+          - custom.env
+          - custom.onspace.env
+        default: custom.env
 
 permissions:
   contents: write
@@ -29,3 +36,4 @@ jobs:
       upload-artifact: true
       # Em execucao manual usa a tag informada; no push de tag usa a propria tag.
       upload-tag: ${{ inputs.tag || github.ref_name }}
+      custom-env: ${{ inputs.config || 'custom.env' }}

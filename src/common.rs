@@ -2252,6 +2252,57 @@ pub fn read_custom_client(config: &str) {
     }
 }
 
+/// Conversao unica: passa para "adaptive" as maquinas ja acessadas que estao
+/// salvas como "original".
+///
+/// O `PeerConfig` sempre grava o `view_style` em vigor em `peers/<id>.toml`,
+/// entao o padrao novo do build (DEFAULT_DISPLAY_SETTINGS, injetado pelo
+/// apply-custom.py) so alcancaria maquinas nunca acessadas. Roda uma vez por
+/// perfil de usuario; depois disso vale a escolha feita em cada maquina.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn migrate_peers_view_style_once() {
+    const MIGRATED_FLAG: &str = "view-style-adaptive-migrated";
+    const ORIGINAL: &str = "original";
+    const ADAPTIVE: &str = "adaptive";
+
+    let adaptive_is_default = config::DEFAULT_DISPLAY_SETTINGS
+        .read()
+        .unwrap()
+        .get(keys::OPTION_VIEW_STYLE)
+        .map_or(false, |v| v == ADAPTIVE);
+    if !adaptive_is_default || LocalConfig::get_option(MIGRATED_FLAG) == "Y" {
+        return;
+    }
+    // Em thread: abrir muitos arquivos de peer logo apos o boot do Windows e
+    // lento (ver PeerConfig::preload_peers) e nao pode atrasar a janela.
+    std::thread::spawn(|| {
+        let mut migrated = 0;
+        for (id, modified, path) in config::PeerConfig::get_vec_id_modified_time_path(&None) {
+            let mut peer = config::PeerConfig::load(&id);
+            if peer.view_style != ORIGINAL {
+                continue;
+            }
+            peer.view_style = ADAPTIVE.to_owned();
+            peer.store(&id);
+            migrated += 1;
+            // "Sessoes recentes" e ordenada pela data de modificacao do
+            // arquivo; sem devolver a data, a lista sairia embaralhada.
+            if modified == std::time::UNIX_EPOCH {
+                continue;
+            }
+            let restored = std::fs::OpenOptions::new()
+                .write(true)
+                .open(&path)
+                .and_then(|f| f.set_modified(modified));
+            if let Err(e) = restored {
+                log::warn!("Failed to restore modified time of peer {}: {}", id, e);
+            }
+        }
+        LocalConfig::set_option(MIGRATED_FLAG.to_owned(), "Y".to_owned());
+        log::info!("view_style migration: {} peer(s) set to adaptive", migrated);
+    });
+}
+
 #[inline]
 pub fn is_empty_uni_link(arg: &str) -> bool {
     let prefix = crate::get_uri_prefix();

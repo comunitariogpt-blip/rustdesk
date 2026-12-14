@@ -8,6 +8,10 @@ Uso:
     python3 apply-custom.py                    # le custom.env e aplica os patches
     python3 apply-custom.py --check            # so mostra o que seria feito
     python3 apply-custom.py --variant operador # forca a variante (ignora o .env)
+    python3 apply-custom.py --env custom.onspace.env  # le outro arquivo
+
+O arquivo de configuracao e o custom.env (Empsis), a nao ser que --env ou a
+variavel de ambiente CUSTOM_ENV indiquem outro, como o custom.onspace.env.
 
 O que ele altera (apenas se o valor correspondente estiver preenchido):
   1. libs/hbb_common/src/config.rs -> RENDEZVOUS_SERVERS  (RENDEZVOUS_SERVER)
@@ -18,6 +22,9 @@ O que ele altera (apenas se o valor correspondente estiver preenchido):
   6. libs/hbb_common/src/config.rs -> APP_NAME              (APP_NAME + "Suporte")
      flutter/windows/runner/Runner.rc -> nome no .exe do Windows
      res/*.desktop                -> nome no menu do Linux
+  7. libs/hbb_common/src/config.rs -> DEFAULT_DISPLAY_SETTINGS (sempre:
+     sessao remota abre em escala adaptada)
+  8. libs/portable/src/main.rs     -> pasta do exe portable (BUILD_VARIANT)
 
 Variaveis de ambiente com os mesmos nomes tem prioridade sobre o custom.env
 (util para configurar via GitHub Secrets sem commitar valores).
@@ -31,11 +38,12 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-ENV_FILE = os.path.join(ROOT, "custom.env")
+DEFAULT_ENV_FILE = "custom.env"
 CONFIG_RS = os.path.join(ROOT, "libs", "hbb_common", "src", "config.rs")
 COMMON_RS = os.path.join(ROOT, "src", "common.rs")
 CONSTS_DART = os.path.join(ROOT, "flutter", "lib", "consts.dart")
 RUNNER_RC = os.path.join(ROOT, "flutter", "windows", "runner", "Runner.rc")
+PORTABLE_RS = os.path.join(ROOT, "libs", "portable", "src", "main.rs")
 DESKTOP_FILES = (
     os.path.join(ROOT, "res", "rustdesk.desktop"),
     os.path.join(ROOT, "res", "rustdesk-link.desktop"),
@@ -129,7 +137,29 @@ def patch_static_map(path, name, pairs, label, check_only):
     )
 
 
-def load_env():
+def resolve_env_file():
+    """Arquivo de configuracao: --env, depois CUSTOM_ENV, depois custom.env.
+
+    Indicado de proposito e ausente e erro: compilar seguindo em frente daria
+    um cliente apontando para os servidores publicos do RustDesk.
+    """
+    name = os.environ.get("CUSTOM_ENV", "").strip()
+    if "--env" in sys.argv:
+        i = sys.argv.index("--env")
+        if i + 1 >= len(sys.argv):
+            print("ERRO: --env exige o nome do arquivo (ex.: custom.onspace.env).")
+            sys.exit(1)
+        name = sys.argv[i + 1].strip()
+    if not name:
+        return os.path.join(ROOT, DEFAULT_ENV_FILE)
+    path = name if os.path.isabs(name) else os.path.join(ROOT, name)
+    if not os.path.isfile(path):
+        print("ERRO: arquivo de configuracao nao encontrado: %s" % name)
+        sys.exit(1)
+    return path
+
+
+def load_env(env_file):
     values = {
         "APP_NAME": "",
         "RENDEZVOUS_SERVER": "",
@@ -138,8 +168,8 @@ def load_env():
         "REQUIRE_LOGIN": "",
         "BUILD_VARIANT": "",
     }
-    if os.path.isfile(ENV_FILE):
-        with open(ENV_FILE, "r", encoding="utf-8") as f:
+    if os.path.isfile(env_file):
+        with open(env_file, "r", encoding="utf-8") as f:
             for line in f:
                 line = line.strip()
                 if not line or line.startswith("#") or "=" not in line:
@@ -267,11 +297,14 @@ def patch_app_name(app_name, check_only):
 
 def main():
     check_only = "--check" in sys.argv
-    values = load_env()
+    env_file = resolve_env_file()
+    print("Configuracao: %s" % os.path.relpath(env_file, ROOT))
+    values = load_env(env_file)
     variant = resolve_variant(values)
 
     if not any(values.values()) and variant == "completo":
-        print("custom.env sem valores preenchidos — nada a fazer (build padrao).")
+        print("%s sem valores preenchidos — nada a fazer (build padrao)."
+              % os.path.basename(env_file))
         return
 
     if not os.path.isfile(CONFIG_RS):
@@ -363,6 +396,31 @@ def main():
                      [("enable-check-update", "N")],
                      "Aviso de nova versao desativado (OVERWRITE_LOCAL_SETTINGS)",
                      check_only)
+
+    # A sessao remota abre em escala adaptada (a tela remota cabe na janela)
+    # em vez de "original", que e o padrao do RustDesk no desktop. Como DEFAULT
+    # e nao OVERWRITE, o operador ainda pode trocar nas configuracoes ou por
+    # maquina. As maquinas ja acessadas guardam o estilo no proprio arquivo de
+    # peer; quem as converte e migrate_peers_view_style_once (src/common.rs).
+    patch_static_map(CONFIG_RS, "DEFAULT_DISPLAY_SETTINGS",
+                     [("view_style", "adaptive")],
+                     "Escala adaptada como padrao (DEFAULT_DISPLAY_SETTINGS)",
+                     check_only)
+
+    # Todo exe portable se extrai em %LOCALAPPDATA%\<APP_PREFIX>, apagando o
+    # que houver la. O operador ganha uma pasta so dele porque os links
+    # "Conectar" do painel apontam para o exe extraido: com a pasta comum,
+    # abrir o "cliente" (ou outra marca) no mesmo PC faria o link abrir o
+    # programa errado. As demais variantes ficam na pasta de sempre.
+    prefix = "rustdesk"
+    if variant == "operador":
+        app_name = full_app_name(values["APP_NAME"]) if values["APP_NAME"] else prefix
+        prefix = "%s-operador" % app_name.lower()
+    patch_file(PORTABLE_RS,
+               r'const APP_PREFIX: &str = "[^"]*";',
+               'const APP_PREFIX: &str = "%s";' % prefix,
+               "pasta do exe portable = %s" % prefix,
+               check_only)
 
     print("Pronto. Agora compile normalmente (build.py / cargo / flutter).")
 
