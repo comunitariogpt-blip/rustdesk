@@ -89,6 +89,8 @@ async fn start_hbbs_sync_async() {
         TIME_CONN,
     ));
     let mut last_sent: Option<Instant> = None;
+    // Ultima senha de uso unico enviada ao painel (ver reportable_password()).
+    let mut last_sent_pwd = String::new();
     let mut info_uploaded = InfoUploaded::default();
     let mut sysinfo_ver = "".to_owned();
     loop {
@@ -228,10 +230,21 @@ async fn start_hbbs_sync_async() {
                         }
                     }
                 }
-                if conns.is_empty() && last_sent.map(|x| x.elapsed() < TIME_HEARTBEAT).unwrap_or(false) {
+                // Senha de uso unico exibida na tela do dispositivo, para o
+                // painel mostrar ao operador. A senha permanente NAO e enviada:
+                // ela e guardada com hash e nao pode ser recuperada em texto.
+                let pwd = reportable_password();
+                // A senha muda ao fim de cada sessao, e o app do operador a busca
+                // no painel ao reconectar: senha nova sai no proximo ciclo
+                // (TIME_CONN), sem esperar o TIME_HEARTBEAT.
+                if conns.is_empty()
+                    && pwd == last_sent_pwd
+                    && last_sent.map(|x| x.elapsed() < TIME_HEARTBEAT).unwrap_or(false)
+                {
                     continue;
                 }
                 last_sent = Some(Instant::now());
+                last_sent_pwd = pwd.clone();
                 let mut v = Value::default();
                 v["id"] = json!(id);
                 v["uuid"] = json!(crate::encode64(hbb_common::get_uuid()));
@@ -241,10 +254,6 @@ async fn start_hbbs_sync_async() {
                 }
                 let modified_at = LocalConfig::get_option("strategy_timestamp").parse::<i64>().unwrap_or(0);
                 v["modified_at"] = json!(modified_at);
-                // Senha de uso unico exibida na tela do dispositivo, para o
-                // painel mostrar ao operador. A senha permanente NAO e enviada:
-                // ela e guardada com hash e nao pode ser recuperada em texto.
-                let pwd = reportable_password();
                 if !pwd.is_empty() {
                     v["password"] = json!(pwd);
                 }

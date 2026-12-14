@@ -2293,7 +2293,7 @@ pub fn migrate_peers_view_style_once() {
             let restored = std::fs::OpenOptions::new()
                 .write(true)
                 .open(&path)
-                .and_then(|f| f.set_modified(modified));
+                .and_then(|f| set_file_modified(&f, modified));
             if let Err(e) = restored {
                 log::warn!("Failed to restore modified time of peer {}: {}", id, e);
             }
@@ -2301,6 +2301,43 @@ pub fn migrate_peers_view_style_once() {
         LocalConfig::set_option(MIGRATED_FLAG.to_owned(), "Y".to_owned());
         log::info!("view_style migration: {} peer(s) set to adaptive", migrated);
     });
+}
+
+/// `File::set_modified` so ficou estavel no Rust 1.75, e o build Windows de
+/// 32 bits usa um nightly anterior (nightly-2023-10-13, ver flutter-build.yml),
+/// onde ele nao compila. No Windows a data vai direto pela API do sistema.
+#[cfg(windows)]
+fn set_file_modified(file: &std::fs::File, time: std::time::SystemTime) -> std::io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use winapi::{shared::minwindef::FILETIME, um::fileapi::SetFileTime};
+    // FILETIME conta intervalos de 100 ns desde 01/01/1601.
+    const UNIX_EPOCH_IN_FILETIME: u64 = 116_444_736_000_000_000;
+    let since_epoch = time
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+    let ticks = UNIX_EPOCH_IN_FILETIME + (since_epoch.as_nanos() / 100) as u64;
+    let last_write = FILETIME {
+        dwLowDateTime: ticks as u32,
+        dwHighDateTime: (ticks >> 32) as u32,
+    };
+    let ok = unsafe {
+        SetFileTime(
+            file.as_raw_handle() as _,
+            std::ptr::null(),
+            std::ptr::null(),
+            &last_write,
+        )
+    };
+    if ok == 0 {
+        Err(std::io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(all(not(windows), not(any(target_os = "android", target_os = "ios"))))]
+fn set_file_modified(file: &std::fs::File, time: std::time::SystemTime) -> std::io::Result<()> {
+    file.set_modified(time)
 }
 
 #[inline]

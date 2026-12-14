@@ -2571,6 +2571,32 @@ Future<bool> ensureOperatorLoggedIn() async {
   return await loginDialog() == true;
 }
 
+/// Senha de uso unico atual do dispositivo [id], pedida ao painel.
+///
+/// A senha do dispositivo muda a cada sessao, entao o "Lembrar senha" do app
+/// nao serve. O painel recebe a senha nova no heartbeat do dispositivo e a
+/// entrega ao operador logado (POST /api/peer-password). Retorna '' quando nao
+/// ha login, o painel nao tem a senha ou nao responde a tempo: o app entao
+/// pede a senha como de costume.
+Future<String> _passwordFromPanel(String id) async {
+  if (bind.isIncomingOnly()) return '';
+  if (bind.mainGetLocalOption(key: 'access_token').isEmpty) return '';
+  try {
+    final api = '${await bind.mainGetApiServer()}/api/peer-password';
+    final headers = getHttpHeaders();
+    headers['Content-Type'] = 'application/json';
+    final resp = await http
+        .post(Uri.parse(api), headers: headers, body: jsonEncode({'id': id}))
+        .timeout(const Duration(seconds: 3));
+    if (resp.statusCode != 200) return '';
+    final json = jsonDecode(decode_http_response(resp));
+    if (json is Map && json['password'] is String) return json['password'];
+  } catch (e) {
+    debugPrint('password from panel: $e');
+  }
+  return '';
+}
+
 /// Connect to a peer with [id].
 /// If [isFileTransfer], starts a session only for file transfer.
 /// If [isViewCamera], starts a session only for view camera.
@@ -2606,6 +2632,16 @@ connect(BuildContext context, String id,
   forceRelay = id != oldId || forceRelay;
   assert(!(isFileTransfer && isTcpTunneling && isRDP),
       "more than one connect type");
+  // Senha que nao veio de quem chamou (lista, campo de ID, Recentes...) e
+  // buscada no painel. Vai como senha compartilhada: tem prioridade sobre uma
+  // senha antiga lembrada, e se estiver errada o app pede para digitar.
+  if (password == null || password.isEmpty) {
+    final panelPassword = await _passwordFromPanel(id);
+    if (panelPassword.isNotEmpty) {
+      password = panelPassword;
+      isSharedPassword = true;
+    }
+  }
 
   if (isDesktop) {
     if (desktopType == DesktopType.main) {

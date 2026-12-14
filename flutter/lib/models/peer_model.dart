@@ -90,6 +90,9 @@ class Peer {
       "platform": platform,
       "login_name": loginName,
       "device_group_name": device_group_name,
+      // Nome vindo do painel: sem ele, a lista em cache (exibida ao abrir o
+      // app, antes de buscar no painel) mostraria so os IDs.
+      "alias": alias,
     };
   }
 

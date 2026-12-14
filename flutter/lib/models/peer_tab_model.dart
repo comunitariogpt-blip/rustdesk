@@ -109,8 +109,11 @@ class PeerTabModel with ChangeNotifier {
       debugPrint("failed to get peer tab order list: $e");
     }
     // init currentTab
+    // O operador (so conecta) abre na lista de dispositivos do painel ate
+    // escolher outra aba; depois vale a ultima aba usada.
     _currentTab =
-        int.tryParse(bind.getLocalFlutterOption(k: kOptionPeerTabIndex)) ?? 0;
+        int.tryParse(bind.getLocalFlutterOption(k: kOptionPeerTabIndex)) ??
+            (bind.isOutgoingOnly() ? PeerTabIndex.group.index : 0);
     if (_currentTab < 0 || _currentTab >= maxTabCount) {
       _currentTab = 0;
     }

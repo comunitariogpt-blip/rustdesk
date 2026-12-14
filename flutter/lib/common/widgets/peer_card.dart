@@ -1546,7 +1546,9 @@ void connectInPeerTab(BuildContext context, Peer peer, PeerTabIndex tab,
     bool isTerminal = false}) async {
   var password = '';
   bool isSharedPassword = false;
-  if (tab == PeerTabIndex.ab) {
+  // Tambem na aba "Dispositivos acessiveis": o nome dado no painel passa a
+  // aparecer em Recentes.
+  if (tab == PeerTabIndex.ab || tab == PeerTabIndex.group) {
     // If recent peer's alias is empty, set it to ab's alias
     // Because the platform is not set, it may not take effect, but it is more important not to display if the connection is not successful
     if (peer.alias.isNotEmpty &&
@@ -1556,6 +1558,8 @@ void connectInPeerTab(BuildContext context, Peer peer, PeerTabIndex tab,
         alias: peer.alias,
       );
     }
+  }
+  if (tab == PeerTabIndex.ab) {
     if (!gFFI.abModel.current.isPersonal()) {
       if (peer.password.isNotEmpty) {
         password = peer.password;

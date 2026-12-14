@@ -57,7 +57,21 @@ class _MyGroupState extends State<MyGroup> {
     });
   }
 
+  // O painel deste projeto nao manda usuarios nem grupos para filtrar (so os
+  // dispositivos); sem eles a coluna da esquerda ficaria vazia.
+  bool get _hideLeftPane =>
+      gFFI.groupModel.users.isEmpty && gFFI.groupModel.deviceGroups.isEmpty;
+
+  Widget _buildPeersOnly() {
+    return Align(
+        alignment: Alignment.topLeft,
+        child: MyGroupPeerView(
+          menuPadding: widget.menuPadding,
+        ));
+  }
+
   Widget _buildLandscape() {
+    if (_hideLeftPane) return _buildPeersOnly();
     return Row(
       children: [
         Container(
@@ -94,6 +108,7 @@ class _MyGroupState extends State<MyGroup> {
   }
 
   Widget _buildPortrait() {
+    if (_hideLeftPane) return _buildPeersOnly();
     return Column(
       children: [
         Container(
